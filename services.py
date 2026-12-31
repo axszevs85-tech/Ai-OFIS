@@ -11,12 +11,21 @@ async def gemini(system: str, prompt: str, as_json: bool = False) -> str:
             "contents": [{"role": "user", "parts": [{"text": prompt}]}]}
     if as_json:
         body["generationConfig"] = {"responseMimeType": "application/json"}
-    async with httpx.AsyncClient(timeout=240) as c:
-        for attempt in range(4):
-            r = await c.post(url, json=body, headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]})
+    async with httpx.AsyncClient(timeout=120) as c:
+        for attempt in range(3):
+            print(f"Gemini: so'rov {attempt + 1}, model {GEMINI_MODEL}", flush=True)
+            try:
+                r = await c.post(url, json=body, headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"].strip()})
+            except httpx.TimeoutException:
+                print("Gemini: 120 soniyada javob kelmadi", flush=True)
+                raise RuntimeError("Gemini 120 soniyada javob bermadi. Keyinroq urining yoki GEMINI_MODEL ni almashtiring")
+            print(f"Gemini: javob kodi {r.status_code}", flush=True)
+            if r.status_code != 200:
+                print("Gemini:", r.text[:500], flush=True)
             if r.status_code not in (429, 500, 503):
                 break
-            await asyncio.sleep(10 * (attempt + 1))  # limit yoki band server
+            if attempt < 2:
+                await asyncio.sleep(10 * (attempt + 1))  # limit yoki band server
     if r.status_code != 200:
         raise RuntimeError(f"Gemini xatosi {r.status_code}: {r.text[:300]}")
     cand = (r.json().get("candidates") or [{}])[0]
@@ -106,3 +115,4 @@ async def railway_status(d: dict):
         except Exception:
             pass
     return node["status"], "\n".join(logs)[-4000:]
+    
